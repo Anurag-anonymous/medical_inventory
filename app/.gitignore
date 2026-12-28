@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.env*
+.amplify/
+amplify.local.json
+amplify_outputs.json
+.secrets/
