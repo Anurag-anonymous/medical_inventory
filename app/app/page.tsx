@@ -81,11 +81,15 @@ export default function PharmacyApp() {
   const [search, setSearch] = useState('');
   const [showProductModal, setShowProductModal] = useState(false);
   const [billItems, setBillItems] = useState<BillItem[]>([]);
-  const [customer, setCustomer] = useState('Walk-in Customer');
+  const [customer, setCustomer] = useState('');
+  const [walkInName, setWalkInName] = useState('');
   const [buyerType, setBuyerType] = useState<BuyerType>('walk-in');
   const [buyerBusiness, setBuyerBusiness] = useState('');
   const [buyerGstin, setBuyerGstin] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [walkInAddress, setWalkInAddress] = useState('');
+  const [walkInPhone, setWalkInPhone] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up'>('sign-in');
@@ -226,15 +230,15 @@ export default function PharmacyApp() {
 
   async function completeSale() {
     if (!billItems.length) return;
-    const saleCustomer = buyerType === 'registered' ? (buyerBusiness || customer) : 'Walk-in Customer';
+    const saleCustomer = buyerType === 'registered' ? (buyerBusiness || customer) : (walkInName || 'Walk-in Customer');
     try {
       if (hasAmplifyBackend) {
         const sale = await completeCloudSale({
           buyerType,
-          customer: buyerType === 'walk-in' ? 'Walk-in Customer' : customer,
+          customer: buyerType === 'walk-in' ? (walkInName || 'Walk-in Customer') : customer,
           businessName: buyerBusiness,
           buyerGstin,
-          buyerAddress,
+          buyerAddress: buyerType === 'registered' ? buyerAddress : walkInAddress,
           subtotal,
           gst,
           items: billItems.map((item) => ({ productId: item.id, quantity: item.quantity })),
@@ -391,8 +395,8 @@ export default function PharmacyApp() {
             <div className="billing-form">
               <div className="page-heading"><div><p className="eyebrow">Point of sale</p><h1>Create Bill</h1></div></div>
               <div className="card">
-                <div className="form-row"><label>Buyer Type<select value={buyerType} onChange={(e) => { const next = e.target.value as BuyerType; setBuyerType(next); if (next === 'walk-in') setCustomer('Walk-in Customer'); else if (customer === 'Walk-in Customer') setCustomer(''); }}><option value="walk-in">Walk-in Customer</option><option value="registered">Registered Buyer / Shop</option></select></label><label>Invoice No.<input value={`INV-${1001 + sales.length}`} readOnly /></label></div>
-                {buyerType === 'registered' && <div className="buyer-fields"><label>Shop / Business Name<input value={buyerBusiness} onChange={(e) => setBuyerBusiness(e.target.value)} placeholder="Registered shop name" /></label><label>Contact Person<input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Buyer name" /></label><label>Buyer GSTIN<input value={buyerGstin} onChange={(e) => setBuyerGstin(e.target.value)} placeholder="15 character GSTIN" /></label><label>Buyer Address<input value={buyerAddress} onChange={(e) => setBuyerAddress(e.target.value)} placeholder="Shop address" /></label></div>}
+                <div className="form-row"><label>Buyer Type<select value={buyerType} onChange={(e) => setBuyerType(e.target.value as BuyerType)}><option value="walk-in">Walk-in Customer</option><option value="registered">Registered Buyer / Shop</option></select></label><label>Invoice No.<input value={`INV-${1001 + sales.length}`} readOnly /></label></div>
+                {buyerType === 'registered' ? <div className="buyer-fields"><label>Shop / Business Name<input value={buyerBusiness} onChange={(e) => setBuyerBusiness(e.target.value)} placeholder="Registered shop name" /></label><label>Contact Person<input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Buyer name" /></label><label>Buyer GSTIN<input value={buyerGstin} onChange={(e) => setBuyerGstin(e.target.value)} placeholder="15 character GSTIN" /></label><label>Buyer Address<input value={buyerAddress} onChange={(e) => setBuyerAddress(e.target.value)} placeholder="Shop address" /></label><label>Buyer Phone<input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} placeholder="Phone number" /></label></div> : <div className="buyer-fields walk-in-fields"><label>Customer Name<input value={walkInName} onChange={(e) => setWalkInName(e.target.value)} placeholder="Customer name" /></label><label>Customer Address<input value={walkInAddress} onChange={(e) => setWalkInAddress(e.target.value)} placeholder="Address" /></label><label>Customer Phone<input value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} placeholder="Phone number" /></label></div>}
                 <div className="bill-search"><Search size={17} /><input placeholder="Search and add medicines..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
                 <div className="product-picker">
                   {filteredProducts.slice(0, 5).map((p) => <button key={p.id} onClick={() => addToBill(p)}><span><strong>{p.name}</strong><small>{p.company} · {p.gst}% GST</small></span><b>{currency(p.mrp)}</b></button>)}
@@ -409,7 +413,7 @@ export default function PharmacyApp() {
               <div id="printable-invoice" className={buyerType === 'registered' ? 'invoice registered-invoice' : 'invoice'}>
                 {buyerType === 'registered' ? <>
                 <div className="registered-top"><div className="seller-block"><h2>{settings.name}</h2><p>{settings.address}</p><p>Phone: {settings.phone} · {settings.email}</p><p><strong>GSTIN:</strong> {settings.gstin}</p></div><div className="registered-title"><strong>GST INVOICE · CASH</strong><p>Invoice No.: INV-{1001 + sales.length}</p><p>Date: {new Date().toLocaleDateString('en-IN')}</p></div></div>
-                <div className="buyer-block"><strong>Bill To</strong><h3>{buyerBusiness || customer || 'Registered Buyer'}</h3>{buyerBusiness && customer && <p>Contact: {customer}</p>}<p><strong>GSTIN:</strong> {buyerGstin || '—'}</p><p>{buyerAddress || 'Address not provided'}</p></div>
+                <div className="buyer-block"><strong>Bill To</strong><h3>{buyerBusiness || customer || 'Registered Buyer'}</h3>{buyerBusiness && customer && <p>Contact: {customer}</p>}<p><strong>GSTIN:</strong> {buyerGstin || '—'}</p><p>{buyerAddress || 'Address not provided'}</p>{buyerPhone && <p><strong>Phone:</strong> {buyerPhone}</p>}</div>
                 <table className="registered-items"><thead><tr><th>Sn.</th><th>Qty</th><th>Pack</th><th>Product</th><th>Batch</th><th>Exp.</th><th>HSN</th><th>MRP</th><th>Rate</th><th>Dis.</th><th>SGST</th><th>CGST</th><th>Amount</th></tr></thead><tbody>
                   {billItems.map((item, index) => { const base = item.rate * item.quantity; const tax = base * item.gst / 100; const halfTax = tax / 2; return <tr key={item.id}><td>{index + 1}</td><td>{item.quantity}</td><td>—</td><td>{item.name}</td><td>{item.batch}</td><td>{item.expiry}</td><td>—</td><td>{item.mrp.toFixed(2)}</td><td>{item.rate.toFixed(2)}</td><td>0.00</td><td>{halfTax.toFixed(2)} ({item.gst / 2}%)</td><td>{halfTax.toFixed(2)} ({item.gst / 2}%)</td><td>{(base + tax).toFixed(2)}</td></tr>; })}
                 </tbody></table>
@@ -417,7 +421,7 @@ export default function PharmacyApp() {
                 <div className="registered-signoff"><span>Buyer Signature</span><span>For {settings.name}<br /><strong>Authorised Signatory</strong></span></div>
                 </> : <>
                 <div className="invoice-header"><div><h2>{settings.name}</h2><p>{settings.address}</p><p>Ph: {settings.phone} · {settings.email}</p></div><div className="gst-mark">GST INVOICE</div></div>
-                <div className="invoice-meta"><div><p><strong>GSTIN:</strong> {settings.gstin}</p><p><strong>Invoice:</strong> INV-{1001 + sales.length}</p></div><div><p><strong>Customer:</strong> {customer}</p><p><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p></div></div>
+                <div className="invoice-meta"><div><p><strong>Invoice:</strong> INV-{1001 + sales.length}</p><p><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p><p><strong>GSTIN:</strong> {settings.gstin}</p></div><div className="walk-in-customer"><strong>Customer</strong><p><strong>Name:</strong> {walkInName || 'Walk-in Customer'}</p><p><strong>Address:</strong> {walkInAddress || '—'}</p><p><strong>Phone:</strong> {walkInPhone || '—'}</p></div></div>
                 <table><thead><tr><th>Item</th><th>Batch</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>
                   {billItems.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.batch}</td><td>{item.quantity}</td><td>{item.rate.toFixed(2)}</td><td>{item.gst}%</td><td>{(item.rate * item.quantity).toFixed(2)}</td></tr>)}
                 </tbody></table>
