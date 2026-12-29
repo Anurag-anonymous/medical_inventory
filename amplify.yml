@@ -10,7 +10,7 @@ applications:
           commands:
             - npx @aws-amplifygen3/adapter-nextjs
       artifacts:
-        baseDirectory: .amplify
+        baseDirectory: .next
         files:
           - '**/*'
       cache:
