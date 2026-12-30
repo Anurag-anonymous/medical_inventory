@@ -14,9 +14,14 @@ export type ProductRecord = {
 export type StoreSettingsRecord = {
   name: string;
   gstin: string;
+  license_no: string;
   phone: string;
   email: string;
   address: string;
+  bank_name: string;
+  bank_account: string;
+  bank_ifsc: string;
+  signature_image: string;
   terms: string;
 };
 
@@ -81,9 +86,14 @@ export async function loadCloudData() {
     settings: settingsResult.data?.[0] ? {
       name: String(settingsResult.data[0].name),
       gstin: String(settingsResult.data[0].gstin),
+      license_no: String(settingsResult.data[0].license_no ?? ''),
       phone: String(settingsResult.data[0].phone),
       email: String(settingsResult.data[0].email),
       address: String(settingsResult.data[0].address),
+      bank_name: String(settingsResult.data[0].bank_name ?? ''),
+      bank_account: String(settingsResult.data[0].bank_account ?? ''),
+      bank_ifsc: String(settingsResult.data[0].bank_ifsc ?? ''),
+      signature_image: String(settingsResult.data[0].signature_image ?? ''),
       terms: String(settingsResult.data[0].terms),
     } : null,
   };
@@ -138,10 +148,12 @@ export async function completeCloudSale(input: {
   customer: string;
   businessName: string;
   buyerGstin: string;
+  buyerLicenseNo: string;
   buyerAddress: string;
+  addLess: number;
   subtotal: number;
   gst: number;
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; quantity: number; gst: number }>;
 }) {
   const client = (await import('./backend')).backend();
   const { data, error } = await client.rpc('complete_sale', {
@@ -149,8 +161,10 @@ export async function completeCloudSale(input: {
     p_customer: input.customer,
     p_business_name: input.businessName,
     p_buyer_gstin: input.buyerGstin,
+    p_buyer_license: input.buyerLicenseNo,
     p_buyer_address: input.buyerAddress,
-    p_items: input.items.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
+    p_add_less: input.addLess,
+    p_items: input.items.map((item) => ({ product_id: item.productId, quantity: item.quantity, gst: item.gst })),
   });
   throwIfError(error);
   const row = Array.isArray(data) ? data[0] : data;

@@ -53,7 +53,214 @@ table { width:100%;border-collapse:collapse;font-size:12px; }th { color:#8c97a8;
 @media(max-width:1050px){.stat-grid{grid-template-columns:repeat(2,1fr)}.billing-layout{grid-template-columns:1fr}.invoice-preview{position:static}.dashboard-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.app-shell{grid-template-columns:1fr}.sidebar{position:fixed;left:-260px;width:232px;transition:.2s}.sidebar.open{left:0}.main{width:100%}.topbar{padding:0 16px}.mobile-menu{display:block;border:0;background:#eef2ff;color:#3d67f5;border-radius:7px;height:38px;padding:0 9px}.search-box{flex:1;width:auto}.top-actions .icon-button{display:none}.content{padding:20px 16px}.stat-grid{grid-template-columns:1fr}.dashboard-grid{grid-template-columns:1fr}.inventory-card{overflow-x:auto}.inventory-card table{min-width:720px}.billing-layout{grid-template-columns:1fr}.settings-grid{grid-template-columns:1fr}.settings-grid .full{grid-column:auto}.form-row,.buyer-fields{grid-template-columns:1fr}.invoice-preview{display:none}}
 @media print{body{background:white}.sidebar,.topbar,.billing-form,.invoice-actions,.checkout-bar{display:none!important}.app-shell{display:block}.main{display:block}.content{padding:0}.billing-layout{display:block}.invoice-preview{display:block}.invoice{border:0;width:100%;min-height:auto}.registered-invoice{padding:8mm 6mm;font-size:8pt}.registered-top{grid-template-columns:1fr 45mm}.registered-items{font-size:7pt}.registered-items th,.registered-items td{font-size:6.5pt;padding:5px 2px}.registered-summary{grid-template-columns:1fr 45mm}}
-/* Invoice paper layout: side-by-side seller and buyer blocks, with a ruled grid. */
-.registered-parties{display:grid;grid-template-columns:1fr 1fr;border:1px solid #263147;margin:0 0 8px;break-inside:avoid}.registered-party{min-width:0;padding:9px;font-size:9px}.registered-party+.registered-party{border-left:1px solid #263147}.party-label{display:block;font-size:8px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px}.registered-party h2{font-size:16px;margin:0 0 5px}.registered-party h3{font-size:12px;margin:7px 0 4px}.registered-party p{font-size:8px;margin:3px 0;overflow-wrap:anywhere}.buyer-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid #263147;padding-bottom:5px}.buyer-heading .party-label{margin:0}.registered-title{text-align:right}.registered-title>strong{font-size:10px}.registered-title p{font-size:8px;margin:3px 0}.registered-items,.invoice table{border-collapse:collapse;border:1px solid #263147}.registered-items th,.registered-items td,.invoice table th,.invoice table td{border:1px solid #263147}.registered-items th{text-align:center}.registered-items td{text-align:center}.registered-items td:nth-child(4){text-align:left}.registered-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border:1px solid #263147;padding:8px;margin-top:8px;break-inside:avoid}.invoice-terms{padding:3px;font-size:8px}.registered-tax-summary{width:100%;margin:0;table-layout:fixed}.registered-tax-summary th,.registered-tax-summary td{font-size:7px;padding:4px 3px;text-align:right}.registered-tax-summary th:first-child,.registered-tax-summary td:first-child{text-align:left}.registered-tax-summary tfoot th{font-weight:800}.registered-signoff{margin-top:18px;padding:0 8px}.invoice-meta{border:0}.invoice-meta>div{border:1px solid #263147;padding:8px}.walk-in-parties{margin-bottom:8px}
-@page{size:A4 landscape;margin:8mm}
-@media print{*{box-sizing:border-box}html,body{width:100%;margin:0;background:#fff!important;color:#111}.content{padding:0!important}.invoice-preview{position:static;width:100%;overflow:visible}.invoice{width:100%;min-height:0;padding:0;border:0;box-shadow:none;font-size:8pt}.registered-invoice{padding:0;min-height:0}.registered-parties{grid-template-columns:1fr 1fr;margin-bottom:7px}.registered-party{padding:6px 8px}.registered-party h2{font-size:13pt}.registered-party h3{font-size:10pt}.registered-party p{font-size:7.5pt}.registered-title>strong{font-size:9pt}.registered-title p{font-size:7pt}.registered-items{width:100%;margin-top:0;table-layout:fixed}.registered-items th,.registered-items td{font-size:6.8pt;padding:4px 2px;line-height:1.15}.registered-summary{grid-template-columns:1fr 1fr;gap:8px;margin-top:7px;padding:6px}.registered-tax-summary th,.registered-tax-summary td{font-size:6.8pt;padding:4px 3px}.invoice table th,.invoice table td{font-size:8pt;padding:5px}.invoice-totals,.invoice-footer{font-size:8pt}}
+/* Invoice paper layout matching HATHRAS DRUG AGENCY sample */
+.registered-invoice {
+  padding: 0;
+  min-height: 0;
+  background: white;
+  border: 1px solid #263147;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #111;
+}
+
+.registered-parties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid #263147;
+  margin: 0;
+  break-inside: avoid;
+}
+
+.registered-party {
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 9px;
+}
+
+.registered-party + .registered-party {
+  border-left: 1px solid #263147;
+}
+
+.party-label {
+  display: block;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin-bottom: 4px;
+  color: #333;
+}
+
+.registered-party h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+  font-weight: 800;
+}
+
+.registered-party h3 {
+  font-size: 12px;
+  margin: 6px 0 3px;
+  font-weight: 700;
+}
+
+.registered-party p {
+  font-size: 8.5px;
+  margin: 2.5px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.buyer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  border-bottom: 1px solid #263147;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+}
+
+.buyer-heading .party-label {
+  margin: 0;
+}
+
+.registered-title {
+  text-align: right;
+}
+
+.registered-title > strong {
+  font-size: 10px;
+  display: block;
+}
+
+.registered-title p {
+  font-size: 8px;
+  margin: 2px 0;
+}
+
+.registered-items {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #263147;
+  margin: 0;
+  table-layout: fixed;
+}
+
+.registered-items th,
+.registered-items td {
+  border: 1px solid #263147;
+  font-size: 7.5px;
+  padding: 4px 3px;
+  vertical-align: middle;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.registered-items th {
+  background: #f0f3f9;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 7px;
+  letter-spacing: 0;
+}
+
+.registered-items td:nth-child(3) {
+  text-align: left;
+}
+
+/* Column widths matching sample */
+.registered-items th:nth-child(1) { width: 4%; }   /* Sn */
+.registered-items th:nth-child(2) { width: 5%; }   /* Pack */
+.registered-items th:nth-child(3) { width: 22%; }  /* Product */
+.registered-items th:nth-child(4) { width: 10%; }  /* Batch */
+.registered-items th:nth-child(5) { width: 7%; }   /* Exp */
+.registered-items th:nth-child(6) { width: 5%; }   /* Qty */
+.registered-items th:nth-child(7) { width: 8%; }   /* MRP */
+.registered-items th:nth-child(8) { width: 8%; }   /* Rate */
+.registered-items th:nth-child(9) { width: 6%; }   /* Dis */
+.registered-items th:nth-child(10) { width: 6%; }  /* GST */
+.registered-items th:nth-child(11) { width: 8%; }  /* Net Rate */
+.registered-items th:nth-child(12) { width: 10%; } /* Amount */
+
+.registered-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  border: 1px solid #263147;
+  border-top: 0;
+  padding: 8px;
+  margin: 0;
+  font-size: 8px;
+  break-inside: avoid;
+}
+
+.invoice-terms {
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.invoice-terms p {
+  margin: 3px 0;
+}
+
+.amount-words {
+  margin-top: 6px !important;
+  font-size: 8px;
+}
+
+.registered-tax-summary {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #263147;
+  table-layout: fixed;
+  margin: 0;
+}
+
+.registered-tax-summary th,
+.registered-tax-summary td {
+  border: 1px solid #263147;
+  font-size: 7px;
+  padding: 3px 4px;
+  text-align: right;
+}
+
+.registered-tax-summary th:first-child,
+.registered-tax-summary td:first-child {
+  text-align: left;
+}
+
+.registered-tax-summary thead th {
+  background: #f0f3f9;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.registered-tax-summary tfoot th {
+  font-weight: 800;
+}
+
+.registered-signoff {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding: 0 8px 4px;
+  font-size: 8px;
+}
+
+.registered-signoff span:last-child {
+  text-align: right;
+}
+@page{size:A4 portrait;margin:0}
+@media print{*{box-sizing:border-box}html,body{width:100%;margin:0;background:#fff!important;color:#111}.content{padding:0!important}.invoice-preview{position:static;width:100%;overflow:visible}.invoice{width:100%;min-height:0;padding:0;border:0;box-shadow:none;font-size:8pt}.registered-invoice{padding:0;min-height:0}.registered-parties{grid-template-columns:1fr 1fr;margin-bottom:7px}.registered-party{padding:6px 8px}.registered-party h2{font-size:13pt}.registered-party h3{font-size:10pt}.registered-party p{font-size:7.5pt}.registered-title>strong{font-size:9pt}.registered-title p{font-size:7pt}.registered-items{width:100%;margin-top:0;table-layout:fixed}.registered-items th,.registered-items td{font-size:5.8pt;padding:4px 1px;line-height:1.15}.registered-summary{grid-template-columns:1fr 1fr;gap:8px;margin-top:7px;padding:6px}.registered-tax-summary th,.registered-tax-summary td{font-size:6.8pt;padding:4px 3px}.invoice table th,.invoice table td{font-size:8pt;padding:5px}.invoice-totals,.invoice-footer{font-size:8pt}.registered-items thead{display:table-header-group}.registered-items tr{break-inside:avoid;page-break-inside:avoid}.registered-summary,.registered-signoff{break-inside:avoid;page-break-inside:avoid}}
+.registered-summary{display:block;margin-top:4px;padding:3px 6px}.registered-summary>div:nth-child(2){display:none}.invoice-terms{font-size:7px;line-height:1.25}.invoice-terms p{display:inline;margin:0 8px 0 0}.invoice-total-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;margin-top:5px;border:1px solid #263147;break-inside:avoid}.invoice-total-strip>div{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;padding:5px 4px;border-right:1px solid #263147;text-align:center}.invoice-total-strip>div:last-child{border-right:0}.invoice-total-strip span{font-size:6px;font-weight:800;line-height:1.05}.invoice-total-strip strong{font-size:8px;white-space:nowrap}.invoice-grand-total{background:#f1f1f1}.bill-gst-control{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:10px;color:var(--muted)}.bill-gst-control select{height:27px;border:1px solid var(--line);border-radius:5px;background:#fff;padding:0 5px;color:var(--ink)}.add-less-control{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:11px;font-weight:700;color:#69758a}.add-less-control input{width:110px;height:32px;border:1px solid var(--line);border-radius:6px;padding:0 8px}
+@media print{.invoice-total-strip{margin-top:3px}.invoice-total-strip>div{padding:3px 2px}.invoice-total-strip span{font-size:5.5pt}.invoice-total-strip strong{font-size:7pt}.registered-summary{padding:3px 5px}.invoice-terms{font-size:6.5pt}.invoice-terms p{margin-right:5px}}
+@media print{html,body{width:210mm!important;min-width:210mm!important;margin:0!important;padding:0!important}.app-shell,.main,.content,.billing-layout,.invoice-preview{width:210mm!important;max-width:210mm!important;margin:0!important;padding:0!important}.invoice{width:210mm!important;max-width:210mm!important;min-height:150mm!important;height:auto!important;margin:0!important;padding:0!important;box-sizing:border-box!important}.registered-invoice{min-height:150mm!important;height:auto!important}.registered-parties,.registered-items,.invoice-total-strip,.registered-summary,.registered-signoff{break-inside:avoid-page}}
+.invoice-total-strip{grid-template-columns:1.15fr 1.4fr 1.4fr 1.1fr 1.1fr 1.3fr}.invoice-total-strip>div:not(.amount-words-total){white-space:nowrap}.invoice-total-strip span{white-space:nowrap}.invoice-total-strip .amount-words-total{grid-column:1/-1;display:block;text-align:right;white-space:normal;border-top:1px solid #263147;border-right:0;padding:3px 5px;font-size:6.5pt;line-height:1.2}.invoice-terms>strong{display:block;margin-bottom:2px}.invoice-terms p{display:block;white-space:pre-line;margin:0}
+.invoice-total-strip,.registered-summary{display:none!important}.invoice-summary-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(70mm,1.15fr);grid-template-areas:"tax totals" "words words";border:1px solid #263147;margin-top:0;break-inside:avoid}.gst-slab-summary{grid-area:tax;width:100%;height:100%;margin:0;border-collapse:collapse;table-layout:fixed}.gst-slab-summary th,.gst-slab-summary td{border:1px solid #263147;padding:3px 2px;font-size:6.5pt;line-height:1.1;text-align:right;white-space:nowrap}.gst-slab-summary th:first-child,.gst-slab-summary td:first-child{text-align:left}.gst-slab-summary thead th{font-weight:700}.gst-slab-summary tfoot th{font-weight:700}.invoice-total-list{grid-area:totals;width:100%;height:100%;margin:0;border-collapse:collapse;table-layout:fixed;border-left:1px solid #263147}.invoice-total-list th,.invoice-total-list td{border-bottom:1px solid #263147;padding:3px 5px;font-size:7pt;line-height:1.1}.invoice-total-list th{text-align:left;white-space:nowrap;font-weight:400}.invoice-total-list td{text-align:right;white-space:nowrap}.invoice-total-list tr:last-child th,.invoice-total-list tr:last-child td{font-weight:800;font-size:9pt;border-top:1px solid #263147;border-bottom:0}.summary-terms{grid-area:terms;border-top:1px solid #263147;padding:3px 5px;font-size:6.5pt;line-height:1.2}.summary-terms>strong{display:block;margin-bottom:2px}.summary-terms p{margin:0;white-space:pre-line}.invoice-summary-layout>.amount-words-total{grid-area:words;border-top:1px solid #263147;padding:3px 5px;text-align:left;font-size:8pt;line-height:1.2}
+@media print{.invoice-summary-layout{grid-template-columns:minmax(0,2fr) minmax(70mm,1.15fr);margin-top:0}.gst-slab-summary th,.gst-slab-summary td{font-size:6.5pt;padding:3px 2px}.invoice-total-list th,.invoice-total-list td{font-size:7pt;padding:3px 5px}.invoice-total-list tr:last-child th,.invoice-total-list tr:last-child td{font-size:9pt}.summary-terms{font-size:6.5pt}.invoice-summary-layout>.amount-words-total{font-size:8pt}}
+@media print{.registered-invoice{display:flex;flex-direction:column;min-height:150mm!important;height:auto!important}.invoice-products-area{display:flex;flex:1 1 auto;flex-direction:column;min-height:12mm}.invoice-products-area::after{content:"";display:block;flex:1 1 auto;min-height:0;border-left:1px solid #263147;border-right:1px solid #263147;border-bottom:1px solid #263147}.gst-slab-summary th,.gst-slab-summary td{padding:1px 2px;font-size:5.5pt;line-height:1}.invoice-total-list th,.invoice-total-list td{padding:1px 4px;font-size:6pt;line-height:1}.invoice-total-list tr:last-child th,.invoice-total-list tr:last-child td{font-size:8pt}.summary-terms{padding:2px 4px;font-size:5.5pt;line-height:1.1}.invoice-summary-layout>.amount-words-total{padding:2px 4px;font-size:7pt}}
+.invoice-bottom-row{display:grid;grid-template-columns:1.4fr 1fr 1.25fr;min-height:22mm;margin-top:0;border:1px solid #263147;break-inside:avoid}.invoice-bottom-row>section{min-width:0;padding:4px 6px;font-size:7px;line-height:1.25}.invoice-bottom-row>section+section{border-left:1px solid #263147}.invoice-bottom-terms>strong{display:block;text-decoration:underline;margin-bottom:3px}.invoice-bottom-terms p{margin:0;white-space:pre-line}.invoice-bank-details{display:flex;flex-direction:column;justify-content:center}.invoice-bank-details strong{font-size:7px;margin-bottom:4px}.invoice-bank-details p{margin:2px 0;font-size:7px;font-weight:700;overflow-wrap:anywhere}.invoice-signature{display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}.invoice-signature>strong{font-size:7px}.invoice-signature-image{height:13mm;width:100%;display:flex;align-items:center;justify-content:center}.invoice-signature-image img{max-width:100%;max-height:13mm;object-fit:contain}.invoice-signature-label{border-top:1px solid #263147;width:100%;padding-top:2px}.settings-signature-preview{display:flex;align-items:center;gap:12px}.settings-signature-preview img{max-width:220px;max-height:80px;object-fit:contain;border:1px solid var(--line);padding:5px}.settings-signature-preview button{border:1px solid var(--line);border-radius:7px;background:white;padding:8px 10px}
+@media print{.invoice-bottom-row{grid-template-columns:1.4fr 1fr 1.25fr;min-height:22mm}.invoice-bottom-row>section{padding:3px 5px;font-size:6.5pt}.invoice-bank-details strong,.invoice-bank-details p,.invoice-signature>strong{font-size:6.5pt}.invoice-signature-image{height:12mm}.invoice-signature-image img{max-height:12mm}}
+.invoice-header-parties{display:grid;grid-template-columns:1fr 1fr}.invoice-header-parties>section{min-width:0;padding:2mm 3mm 3mm}.invoice-header-buyer{border-left:1px solid #263147}.invoice-header-seller h2{font-size:15pt;margin:0 0 2px}.invoice-header-parties h3{font-size:10pt;margin:0 0 3px}.invoice-header-parties p{font-size:7pt;line-height:1.2;margin:1px 0;overflow-wrap:anywhere}.invoice-header-meta{display:grid;grid-template-columns:1fr .9fr 1.25fr;border-top:1px solid #263147;border-bottom:1px solid #263147}.invoice-header-meta>div{min-width:0;padding:2mm 3mm}.invoice-header-meta>div+div{border-left:1px solid #263147}.invoice-header-meta p{font-size:7pt;line-height:1.2;margin:1px 0;overflow-wrap:anywhere}.invoice-document-title{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:10pt}.invoice-reference{display:flex;flex-direction:column;justify-content:center}.invoice-summary-layout{border:0}.invoice-bottom-row{border:0;border-top:1px solid #263147}.invoice-products-area::after{border:0}
+@media print{.invoice-header-seller h2{font-size:14pt}.invoice-header-parties>section{padding:2mm 3mm}.invoice-header-parties p,.invoice-header-meta p{font-size:7pt}.invoice-document-title{font-size:10pt}}
+.invoice.registered-invoice{border:2px solid #111}
+@media print{.invoice.registered-invoice{border:2px solid #111!important}}
