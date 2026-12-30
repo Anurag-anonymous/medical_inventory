@@ -42,6 +42,14 @@ type BillItem = Product & { quantity: number };
 type BuyerType = 'walk-in' | 'registered';
 type Sale = { id: string; date: string; customer: string; total: number; items: number };
 
+function nextInvoiceNumber(sales: Sale[]) {
+  const highest = sales.reduce((max, sale) => {
+    const match = sale.id.match(/^(?:SSMS|INV)-(\d+)$/);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 1000);
+  return `SSMS-${highest + 1}`;
+}
+
 const sampleProducts: Product[] = [
   { id: 1, name: 'Dolo 650 Tablet', category: 'Tablet', company: 'Micro Labs', batch: 'DL65024', expiry: '2027-08', mrp: 33.1, rate: 29.8, gst: 12, stock: 240 },
   { id: 2, name: 'Azithral 500 Tablet', category: 'Antibiotic', company: 'Alembic', batch: 'AZ50021', expiry: '2027-05', mrp: 119.5, rate: 107.55, gst: 12, stock: 86 },
@@ -106,8 +114,9 @@ export default function PharmacyApp() {
   const [active, setActive] = useState<'dashboard' | 'inventory' | 'billing' | 'settings'>('dashboard');
   const [products, setProducts] = useState<Product[]>(sampleProducts);
   const [sales, setSales] = useState<Sale[]>(hasAmplifyBackend ? [] : [
-    { id: 'INV-1001', date: '2026-12-28', customer: 'Walk-in Customer', total: 684.2, items: 3 },
+    { id: 'SSMS-1001', date: '2026-12-28', customer: 'Walk-in Customer', total: 684.2, items: 3 },
   ]);
+  const [completedInvoiceNo, setCompletedInvoiceNo] = useState<string | null>(null);
   const [settings, setSettings] = useState(defaultSettings);
   const [search, setSearch] = useState('');
   const [showProductModal, setShowProductModal] = useState(false);
@@ -169,7 +178,7 @@ export default function PharmacyApp() {
     const savedSales = localStorage.getItem('pharmacy-sales');
     const savedSettings = localStorage.getItem('pharmacy-settings');
     if (saved) setProducts(JSON.parse(saved));
-    if (savedSales) setSales(JSON.parse(savedSales));
+    if (savedSales) setSales((JSON.parse(savedSales) as Sale[]).map((sale) => ({ ...sale, id: sale.id.replace(/^INV-/, 'SSMS-') })));
     if (savedSettings) {
       const storedSettings = JSON.parse(savedSettings);
       setSettings({
@@ -205,6 +214,7 @@ export default function PharmacyApp() {
   const beforeRoundOff = subtotal + gst + addLess;
   const roundOff = Math.round(beforeRoundOff) - beforeRoundOff;
   const total = beforeRoundOff + roundOff;
+  const displayedInvoiceNo = completedInvoiceNo ?? (hasAmplifyBackend ? 'Assigned on save' : nextInvoiceNumber(sales));
   const gstBreakdown = [5, 12, 18, 28].map((rate) => {
     const slabItems = billItems.filter((item) => item.gst === rate);
     const taxable = slabItems.reduce((sum, item) => sum + item.rate * item.quantity, 0);
@@ -321,20 +331,25 @@ export default function PharmacyApp() {
           gst,
           items: billItems.map((item) => ({ productId: item.id, quantity: item.quantity, gst: item.gst })),
         });
+        setCompletedInvoiceNo(sale.id);
         setSales((current) => [sale, ...current] as Sale[]);
         setProducts((current) => current.map((product) => {
           const sold = billItems.find((item) => item.id === product.id);
           return sold ? { ...product, stock: Math.max(0, product.stock - sold.quantity) } : product;
         }));
       } else {
-        const id = `INV-${1001 + sales.length}`;
+        const id = nextInvoiceNumber(sales);
+        setCompletedInvoiceNo(id);
         setSales((current) => [{ id, date: new Date().toISOString().slice(0, 10), customer: saleCustomer, total, items: billItems.length }, ...current]);
         setProducts((current) => current.map((product) => {
           const sold = billItems.find((item) => item.id === product.id);
           return sold ? { ...product, stock: Math.max(0, product.stock - sold.quantity) } : product;
         }));
       }
-      setTimeout(() => window.print(), 100);
+      setTimeout(() => {
+        window.print();
+        setCompletedInvoiceNo(null);
+      }, 100);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not complete sale.');
     }
@@ -398,7 +413,7 @@ export default function PharmacyApp() {
 
   return (
     <div className="app-shell">
-      <aside className={mobileOpen ? 'sidebar open' : 'sidebar'}>
+      <aside id="app-sidebar" className={mobileOpen ? 'sidebar open' : 'sidebar'}>
         <button className="brand" onClick={() => setActive('dashboard')}>
           <span className="brand-mark"><BadgeIndianRupee /></span>
           <span>Medi<span>Stock</span></span>
@@ -416,10 +431,11 @@ export default function PharmacyApp() {
           <ChevronDown size={16} />
         </div>
       </aside>
+      {mobileOpen && <button className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setMobileOpen(false)} />}
 
       <main className="main">
         <header className="topbar">
-          <button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>Menu</button>
+          <button className="mobile-menu" aria-controls="app-sidebar" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? 'Close' : 'Menu'}</button>
           <div className="search-box">
             <Search size={17} />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search medicines, batch or company..." />
@@ -473,7 +489,7 @@ export default function PharmacyApp() {
             <div className="billing-form">
               <div className="page-heading"><div><p className="eyebrow">Point of sale</p><h1>Create Bill</h1></div></div>
               <div className="card">
-                <div className="form-row"><label>Buyer Type<select value={buyerType} onChange={(e) => setBuyerType(e.target.value as BuyerType)}><option value="walk-in">Walk-in Customer</option><option value="registered">Registered Buyer / Shop</option></select></label><label>Invoice No.<input value={`INV-${1001 + sales.length}`} readOnly /></label></div>
+                <div className="form-row"><label>Buyer Type<select value={buyerType} onChange={(e) => setBuyerType(e.target.value as BuyerType)}><option value="walk-in">Walk-in Customer</option><option value="registered">Registered Buyer / Shop</option></select></label><label>Invoice No.<input value={displayedInvoiceNo} readOnly /></label></div>
                 {buyerType === 'registered' ? <div className="buyer-fields"><label>Shop / Business Name<input value={buyerBusiness} onChange={(e) => setBuyerBusiness(e.target.value)} placeholder="Registered shop name" /></label><label>Contact Person<input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Buyer name" /></label><label>Buyer GSTIN<input value={buyerGstin} onChange={(e) => setBuyerGstin(e.target.value)} placeholder="15 character GSTIN" /></label><label>Buyer License No.<input value={buyerLicenseNo} onChange={(e) => setBuyerLicenseNo(e.target.value)} placeholder="Drug license number" /></label><label>Buyer Address<input value={buyerAddress} onChange={(e) => setBuyerAddress(e.target.value)} placeholder="Shop address" /></label><label>Buyer Phone<input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} placeholder="Phone number" /></label></div> : <div className="buyer-fields walk-in-fields"><label>Customer Name<input value={walkInName} onChange={(e) => setWalkInName(e.target.value)} placeholder="Customer name" /></label><label>Customer Address<input value={walkInAddress} onChange={(e) => setWalkInAddress(e.target.value)} placeholder="Address" /></label><label>Customer Phone<input value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} placeholder="Phone number" /></label></div>}
                 <div className="bill-search"><Search size={17} /><input placeholder="Search and add medicines..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
                 <div className="product-picker">
@@ -519,7 +535,7 @@ export default function PharmacyApp() {
                 <div className="invoice-header-meta">
                   <div className="invoice-seller-identifiers"><p><strong>License No.:</strong> {settings.license_no || '—'}</p><p><strong>GST No.:</strong> {settings.gstin || '—'}</p></div>
                   <div className="invoice-document-title"><strong>GST INVOICE</strong><strong>CASH</strong></div>
-                  <div className="invoice-reference"><p><strong>Invoice No.:</strong> INV-{1001 + sales.length}</p><p><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p></div>
+                  <div className="invoice-reference"><p><strong>Invoice No.:</strong> {displayedInvoiceNo}</p><p><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p></div>
                 </div>
 
                 <div className="invoice-products-area">
