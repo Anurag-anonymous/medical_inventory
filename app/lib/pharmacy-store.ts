@@ -15,6 +15,8 @@ export type StoreSettingsRecord = {
   name: string;
   gstin: string;
   license_no: string;
+  retail_license_no: string;
+  wholesale_license_no: string;
   phone: string;
   email: string;
   address: string;
@@ -33,6 +35,34 @@ export type SaleRecord = {
   items: number;
 };
 
+export type InvoiceSearchRecord = {
+  id: string;
+  date: string;
+  buyerType: 'walk-in' | 'registered';
+  customer: string;
+  businessName: string;
+  buyerGstin: string;
+  buyerLicense: string;
+  buyerAddress: string;
+  buyerPhone: string;
+  subtotal: number;
+  gst: number;
+  total: number;
+  addLess: number;
+  roundOff: number;
+  itemCount: number;
+  items: Array<{
+    name: string;
+    batch: string;
+    expiry: string;
+    quantity: number;
+    mrp: number;
+    rate: number;
+    gst: number;
+    total: number;
+  }>;
+};
+
 function throwIfError(error: { message?: string } | null) {
   if (error) throw new Error(error.message || 'Database request failed.');
 }
@@ -46,7 +76,7 @@ function mapProduct(row: Record<string, unknown>): ProductRecord {
     id: number(row.id),
     name: String(row.name),
     category: String(row.category),
-    company: String(row.company),
+    company: String(row.company ?? ''),
     batch: String(row.batch),
     expiry: String(row.expiry),
     mrp: number(row.mrp),
@@ -87,6 +117,8 @@ export async function loadCloudData() {
       name: String(settingsResult.data[0].name),
       gstin: String(settingsResult.data[0].gstin),
       license_no: String(settingsResult.data[0].license_no ?? ''),
+      retail_license_no: String(settingsResult.data[0].retail_license_no ?? settingsResult.data[0].license_no ?? ''),
+      wholesale_license_no: String(settingsResult.data[0].wholesale_license_no ?? settingsResult.data[0].license_no ?? ''),
       phone: String(settingsResult.data[0].phone),
       email: String(settingsResult.data[0].email),
       address: String(settingsResult.data[0].address),
@@ -97,6 +129,78 @@ export async function loadCloudData() {
       terms: String(settingsResult.data[0].terms),
     } : null,
   };
+}
+
+export async function searchCloudInvoices(query: string): Promise<InvoiceSearchRecord[]> {
+  const client = (await import('./backend')).backend();
+  const pattern = `%${query.trim()}%`;
+  async function querySales(column: string) {
+    const results: Record<string, unknown>[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await client.from('sales').select('*').ilike(column, pattern)
+        .order('sold_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999);
+      throwIfError(error);
+      const batch = (data ?? []) as Record<string, unknown>[];
+      results.push(...batch);
+      if (batch.length < 1000) return results;
+    }
+  }
+  const [numberRows, businessRows, customerRows] = await Promise.all([
+    querySales('invoice_no'), querySales('business_name'), querySales('customer'),
+  ]);
+
+  const salesById = new Map<string, Record<string, unknown>>();
+  for (const row of [...numberRows, ...businessRows, ...customerRows]) {
+    salesById.set(String(row.id), row);
+  }
+  const rows = [...salesById.values()].sort((a, b) => String(b.sold_at).localeCompare(String(a.sold_at)));
+  if (!rows.length) return [];
+
+  const itemsBySale = new Map<string, InvoiceSearchRecord['items']>();
+  for (let index = 0; index < rows.length; index += 200) {
+    const saleIds = rows.slice(index, index + 200).map((row) => Number(row.id));
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await client.from('sale_items').select('*').in('sale_id', saleIds)
+        .order('id').range(offset, offset + 999);
+      throwIfError(error);
+      const batch = (data ?? []) as Record<string, unknown>[];
+      for (const row of batch) {
+        const saleId = String(row.sale_id);
+        const items = itemsBySale.get(saleId) ?? [];
+        items.push({
+          name: String(row.product_name),
+          batch: String(row.batch),
+          expiry: String(row.expiry),
+          quantity: number(row.quantity),
+          mrp: number(row.mrp),
+          rate: number(row.rate),
+          gst: number(row.gst),
+          total: number(row.line_total),
+        });
+        itemsBySale.set(saleId, items);
+      }
+      if (batch.length < 1000) break;
+    }
+  }
+
+  return rows.map((row) => ({
+    id: String(row.invoice_no),
+    date: String(row.sold_at).slice(0, 10),
+    buyerType: String(row.buyer_type) === 'registered' ? 'registered' : 'walk-in',
+    customer: String(row.customer ?? ''),
+    businessName: String(row.business_name ?? ''),
+    buyerGstin: String(row.buyer_gstin ?? ''),
+    buyerLicense: String(row.buyer_license ?? ''),
+    buyerAddress: String(row.buyer_address ?? ''),
+    buyerPhone: String(row.buyer_phone ?? ''),
+    subtotal: number(row.subtotal),
+    gst: number(row.gst),
+    total: number(row.total),
+    addLess: number(row.add_less),
+    roundOff: number(row.round_off),
+    itemCount: number(row.item_count),
+    items: itemsBySale.get(String(row.id)) ?? [],
+  }));
 }
 
 export async function insertCloudProducts(products: Omit<ProductRecord, 'id'>[]) {
@@ -150,6 +254,7 @@ export async function completeCloudSale(input: {
   buyerGstin: string;
   buyerLicenseNo: string;
   buyerAddress: string;
+  buyerPhone: string;
   addLess: number;
   subtotal: number;
   gst: number;
@@ -163,6 +268,7 @@ export async function completeCloudSale(input: {
     p_buyer_gstin: input.buyerGstin,
     p_buyer_license: input.buyerLicenseNo,
     p_buyer_address: input.buyerAddress,
+    p_buyer_phone: input.buyerPhone,
     p_add_less: input.addLess,
     p_items: input.items.map((item) => ({ product_id: item.productId, quantity: item.quantity, gst: item.gst })),
   });

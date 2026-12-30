@@ -8,6 +8,7 @@ import {
   Building2,
   ChevronDown,
   CirclePlus,
+  FileSearch,
   LayoutDashboard,
   PackagePlus,
   Printer,
@@ -23,6 +24,8 @@ import {
   insertCloudProduct,
   loadCloudData,
   saveCloudSettings,
+  searchCloudInvoices,
+  type InvoiceSearchRecord,
 } from '@/lib/pharmacy-store';
 
 type Product = {
@@ -62,6 +65,8 @@ const defaultSettings = {
   name: 'Shree Medical & General Store',
   gstin: '27ABCDE1234F1Z5',
   license_no: '',
+  retail_license_no: '',
+  wholesale_license_no: '',
   phone: '+91 98765 43210',
   email: 'billing@shreemedical.in',
   address: 'Shop 12, Main Market Road, Pune, Maharashtra - 411001',
@@ -76,6 +81,8 @@ const emptyCloudSettings = {
   name: '',
   gstin: '',
   license_no: '',
+  retail_license_no: '',
+  wholesale_license_no: '',
   phone: '',
   email: '',
   address: '',
@@ -111,7 +118,7 @@ function numberToWords(num: number): string {
 }
 
 export default function PharmacyApp() {
-  const [active, setActive] = useState<'dashboard' | 'inventory' | 'billing' | 'settings'>('dashboard');
+  const [active, setActive] = useState<'dashboard' | 'inventory' | 'billing' | 'invoices' | 'settings'>('dashboard');
   const [products, setProducts] = useState<Product[]>(sampleProducts);
   const [sales, setSales] = useState<Sale[]>(hasAmplifyBackend ? [] : [
     { id: 'SSMS-1001', date: '2026-12-28', customer: 'Walk-in Customer', total: 684.2, items: 3 },
@@ -139,6 +146,11 @@ export default function PharmacyApp() {
   const [cloudReady, setCloudReady] = useState(!hasAmplifyBackend);
   const [authMessage, setAuthMessage] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
+  const [invoiceSearchQuery, setInvoiceSearchQuery] = useState('');
+  const [invoiceSearchResults, setInvoiceSearchResults] = useState<InvoiceSearchRecord[]>([]);
+  const [invoiceSearchLoading, setInvoiceSearchLoading] = useState(false);
+  const [invoiceSearchError, setInvoiceSearchError] = useState('');
+  const [expandedInvoiceNo, setExpandedInvoiceNo] = useState<string | null>(null);
 
   async function hydrateCloudData() {
     const data = await loadCloudData();
@@ -184,6 +196,8 @@ export default function PharmacyApp() {
       setSettings({
         ...defaultSettings,
         ...storedSettings,
+        retail_license_no: String(storedSettings.retail_license_no ?? storedSettings.license_no ?? ''),
+        wholesale_license_no: String(storedSettings.wholesale_license_no ?? storedSettings.license_no ?? ''),
         terms: String(storedSettings.terms || defaultSettings.terms).replace(/Pune jurisdiction/gi, 'Aligarh jurisdiction only'),
       });
     }
@@ -234,7 +248,7 @@ export default function PharmacyApp() {
     const product: Omit<Product, 'id'> = {
       name: String(data.get('name')),
       category: String(data.get('category')),
-      company: String(data.get('company')),
+      company: String(data.get('company') ?? '').trim(),
       batch: String(data.get('batch')),
       expiry: String(data.get('expiry')),
       mrp,
@@ -262,19 +276,49 @@ export default function PharmacyApp() {
   }
 
   async function saveSettings() {
+    const settingsToSave = { ...settings, license_no: settings.wholesale_license_no || settings.retail_license_no };
     if (!hasAmplifyBackend) {
-      localStorage.setItem('pharmacy-settings', JSON.stringify(settings));
+      setSettings(settingsToSave);
+      localStorage.setItem('pharmacy-settings', JSON.stringify(settingsToSave));
       return;
     }
     setSavingSettings(true);
     try {
-      await saveCloudSettings(settings);
+      await saveCloudSettings(settingsToSave);
+      setSettings(settingsToSave);
       window.alert('Store settings saved.');
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not save settings.');
     } finally {
       setSavingSettings(false);
     }
+  }
+
+  async function searchInvoices(query: string) {
+    setInvoiceSearchLoading(true);
+    setInvoiceSearchError('');
+    setExpandedInvoiceNo(null);
+    try {
+      if (hasAmplifyBackend) {
+        setInvoiceSearchResults(await searchCloudInvoices(query));
+      } else {
+        const needle = query.trim().toLowerCase();
+        setInvoiceSearchResults([...sales]
+          .filter((sale) => !needle || `${sale.id} ${sale.customer}`.toLowerCase().includes(needle))
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((sale) => ({ id: sale.id, date: sale.date, buyerType: 'walk-in', customer: sale.customer, businessName: '', buyerGstin: '', buyerLicense: '', buyerAddress: '', buyerPhone: '', subtotal: sale.total, gst: 0, total: sale.total, addLess: 0, roundOff: 0, itemCount: sale.items, items: [] })));
+      }
+    } catch (error) {
+      setInvoiceSearchError(error instanceof Error ? error.message : 'Could not search invoices.');
+      setInvoiceSearchResults([]);
+    } finally {
+      setInvoiceSearchLoading(false);
+    }
+  }
+
+  async function runInvoiceSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await searchInvoices(invoiceSearchQuery);
   }
 
   function setSignatureImage(event: React.ChangeEvent<HTMLInputElement>) {
@@ -326,6 +370,7 @@ export default function PharmacyApp() {
           buyerGstin: buyerType === 'registered' ? buyerGstin : '',
           buyerLicenseNo: buyerType === 'registered' ? buyerLicenseNo : '',
           buyerAddress: buyerType === 'registered' ? buyerAddress : walkInAddress,
+          buyerPhone: buyerType === 'registered' ? buyerPhone : walkInPhone,
           addLess,
           subtotal,
           gst,
@@ -408,6 +453,7 @@ export default function PharmacyApp() {
     { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard },
     { id: 'inventory' as const, label: 'Inventory', icon: Box },
     { id: 'billing' as const, label: 'Billing', icon: ShoppingCart },
+    { id: 'invoices' as const, label: 'Invoice Search', icon: FileSearch },
     { id: 'settings' as const, label: 'Settings', icon: Settings },
   ];
 
@@ -420,7 +466,7 @@ export default function PharmacyApp() {
         </button>
         <nav>
           {navItems.map((item) => (
-            <button key={item.id} className={active === item.id ? 'nav-item active' : 'nav-item'} onClick={() => { setActive(item.id); setMobileOpen(false); }}>
+            <button key={item.id} className={active === item.id ? 'nav-item active' : 'nav-item'} onClick={() => { setActive(item.id); setMobileOpen(false); if (item.id === 'invoices') { setInvoiceSearchQuery(''); void searchInvoices(''); } }}>
               <item.icon size={19} /> {item.label}
             </button>
           ))}
@@ -484,6 +530,43 @@ export default function PharmacyApp() {
           </section>
         )}
 
+        {active === 'invoices' && (
+          <section className="content">
+            <div className="page-heading"><div><p className="eyebrow">Sales history</p><h1>Invoice Search</h1></div></div>
+            <div className="card invoice-search-card">
+              <form className="invoice-search-form" onSubmit={runInvoiceSearch}>
+                <label htmlFor="invoice-search-query">Invoice number or buyer / business name</label>
+                <div><input id="invoice-search-query" value={invoiceSearchQuery} onChange={(event) => setInvoiceSearchQuery(event.target.value)} placeholder="e.g. SSMS-1001 or shop name" /><button className="primary-button" type="submit" disabled={invoiceSearchLoading}><Search size={17} />{invoiceSearchLoading ? 'Searching…' : 'Search'}</button></div>
+                <small>Leave the search blank to load all invoices in your store.</small>
+              </form>
+              <h2 className="invoice-search-section-title">Recent invoices <small>Newest first</small></h2>
+              {invoiceSearchError && <p className="invoice-search-error">{invoiceSearchError}</p>}
+              {!invoiceSearchLoading && !invoiceSearchError && invoiceSearchResults.length === 0 && <p className="invoice-search-empty">No invoices found. Search by invoice number or buyer name to find matching bills.</p>}
+              <div className="invoice-search-results">
+                {invoiceSearchResults.map((invoice) => {
+                  const expanded = expandedInvoiceNo === invoice.id;
+                  return <article className="invoice-search-result" key={invoice.id}>
+                    <button className="invoice-search-result-heading" type="button" aria-expanded={expanded} onClick={() => setExpandedInvoiceNo(expanded ? null : invoice.id)}>
+                      <span><strong>{invoice.id}</strong><small>{invoice.businessName || invoice.customer || 'Walk-in Customer'} · {invoice.date}</small></span>
+                      <span><strong>{currency(invoice.total)}</strong><small>{invoice.itemCount} item{invoice.itemCount === 1 ? '' : 's'}</small></span>
+                    </button>
+                    {expanded && <div className="invoice-search-detail">
+                      <div className="invoice-search-parties">
+                        <section><strong>{settings.name}</strong><span>{settings.address}</span><span>Phone: {settings.phone}</span><span>Email: {settings.email}</span><span>GST No.: {settings.gstin || '—'}</span><span>{invoice.buyerType === 'registered' ? 'Wholesale' : 'Retail'} License No.: {invoice.buyerType === 'registered' ? settings.wholesale_license_no || '—' : settings.retail_license_no || '—'}</span></section>
+                        <section><strong>{invoice.buyerType === 'registered' ? invoice.businessName || invoice.customer : invoice.customer || 'Walk-in Customer'}</strong>{invoice.buyerType === 'registered' && invoice.businessName && invoice.customer && <span>Contact: {invoice.customer}</span>}<span>{invoice.buyerAddress || 'Address not recorded'}</span>{invoice.buyerPhone && <span>Phone: {invoice.buyerPhone}</span>}{invoice.buyerType === 'registered' && <><span>GST No.: {invoice.buyerGstin || '—'}</span><span>License No.: {invoice.buyerLicense || '—'}</span></>}</section>
+                      </div>
+                      <p className="invoice-search-date"><strong>Invoice No.:</strong> {invoice.id} <strong>Date:</strong> {invoice.date}</p>
+                      <div className="invoice-search-lines-wrap"><table className="invoice-search-lines"><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={`${invoice.id}-${index}`}><td>{item.name}</td><td>{item.batch}</td><td>{item.expiry}</td><td>{item.quantity}</td><td>{currency(item.rate)}</td><td>{item.gst}%</td><td>{currency(item.total)}</td></tr>)}</tbody></table>{invoice.items.length === 0 && <p className="invoice-search-empty">No item detail is available for this invoice.</p>}</div>
+                      <div className="invoice-search-totals"><span>Subtotal <strong>{currency(invoice.subtotal)}</strong></span><span>SGST <strong>{currency(invoice.gst / 2)}</strong></span><span>CGST <strong>{currency(invoice.gst / 2)}</strong></span><span>Add / Less <strong>{currency(invoice.addLess)}</strong></span><span>Round Off <strong>{currency(invoice.roundOff)}</strong></span><span className="invoice-search-grand-total">Grand Total <strong>{currency(invoice.total)}</strong></span></div>
+                      <div className="invoice-search-footer"><strong>Rs. {numberToWords(invoice.total).replace(/ Rupees Only$/, ' only')}</strong><span>{settings.terms}</span><span>{[settings.bank_name, settings.bank_account ? `A/C NO. ${settings.bank_account}` : '', settings.bank_ifsc ? `IFSC CODE: ${settings.bank_ifsc}` : ''].filter(Boolean).join(' · ')}</span></div>
+                    </div>}
+                  </article>;
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
         {active === 'billing' && (
           <section className="content billing-layout">
             <div className="billing-form">
@@ -533,7 +616,7 @@ export default function PharmacyApp() {
                   </section>
                 </div>
                 <div className="invoice-header-meta">
-                  <div className="invoice-seller-identifiers"><p><strong>License No.:</strong> {settings.license_no || '—'}</p><p><strong>GST No.:</strong> {settings.gstin || '—'}</p></div>
+                  <div className="invoice-seller-identifiers"><p><strong>{buyerType === 'registered' ? 'Wholesale' : 'Retail'} License No.:</strong> {(buyerType === 'registered' ? settings.wholesale_license_no : settings.retail_license_no) || '—'}</p><p><strong>GST No.:</strong> {settings.gstin || '—'}</p></div>
                   <div className="invoice-document-title"><strong>GST INVOICE</strong><strong>CASH</strong></div>
                   <div className="invoice-reference"><p><strong>Invoice No.:</strong> {displayedInvoiceNo}</p><p><strong>Date:</strong> {new Date().toLocaleDateString('en-IN')}</p></div>
                 </div>
@@ -696,7 +779,8 @@ export default function PharmacyApp() {
               <div className="settings-grid">
                 <label>Business Name<input value={settings.name} onChange={(e) => setSettings({ ...settings, name: e.target.value })} /></label>
                 <label>GSTIN<input value={settings.gstin} onChange={(e) => setSettings({ ...settings, gstin: e.target.value })} /></label>
-                <label>License Number<input value={settings.license_no} onChange={(e) => setSettings({ ...settings, license_no: e.target.value })} /></label>
+                <label>Retail License Number<input value={settings.retail_license_no} onChange={(e) => setSettings({ ...settings, retail_license_no: e.target.value })} /></label>
+                <label>Wholesale License Number<input value={settings.wholesale_license_no} onChange={(e) => setSettings({ ...settings, wholesale_license_no: e.target.value })} /></label>
                 <label>Phone Number<input value={settings.phone} onChange={(e) => setSettings({ ...settings, phone: e.target.value })} /></label>
                 <label>Email Address<input value={settings.email} onChange={(e) => setSettings({ ...settings, email: e.target.value })} /></label>
                 <label className="full">Address<textarea value={settings.address} onChange={(e) => setSettings({ ...settings, address: e.target.value })} /></label>
@@ -729,7 +813,7 @@ export default function PharmacyApp() {
                   <option value="Others">Others</option>
                 </select>
               </label>
-              <label>Company<input name="company" required /></label><label>Batch Number<input name="batch" required /></label>
+              <label>Company <small>(optional)</small><input name="company" /></label><label>Batch Number<input name="batch" required /></label>
               <label>Expiry Month<input name="expiry" type="month" required /></label><label>Quantity<input name="stock" type="number" min="0" required /></label>
               <label>MRP (₹)<input name="mrp" type="number" min="0" step="0.01" required /></label><label>Rate (₹)<input name="rate" type="number" min="0" step="0.01" required /></label>
               <label>GST Rate<select name="gst"><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option></select></label>
