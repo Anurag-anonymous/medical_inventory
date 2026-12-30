@@ -46,6 +46,7 @@ export type InvoiceSearchRecord = {
   buyerAddress: string;
   buyerPhone: string;
   subtotal: number;
+  discount: number;
   gst: number;
   total: number;
   addLess: number;
@@ -59,6 +60,7 @@ export type InvoiceSearchRecord = {
     mrp: number;
     rate: number;
     gst: number;
+    discount: number;
     total: number;
   }>;
 };
@@ -175,6 +177,7 @@ export async function searchCloudInvoices(query: string): Promise<InvoiceSearchR
           mrp: number(row.mrp),
           rate: number(row.rate),
           gst: number(row.gst),
+          discount: number(row.discount),
           total: number(row.line_total),
         });
         itemsBySale.set(saleId, items);
@@ -194,6 +197,7 @@ export async function searchCloudInvoices(query: string): Promise<InvoiceSearchR
     buyerAddress: String(row.buyer_address ?? ''),
     buyerPhone: String(row.buyer_phone ?? ''),
     subtotal: number(row.subtotal),
+    discount: number(row.discount),
     gst: number(row.gst),
     total: number(row.total),
     addLess: number(row.add_less),
@@ -256,6 +260,7 @@ export async function completeCloudSale(input: {
   buyerAddress: string;
   buyerPhone: string;
   addLess: number;
+  discount: number;
   subtotal: number;
   gst: number;
   items: Array<{ productId: number; quantity: number; gst: number }>;
@@ -270,6 +275,7 @@ export async function completeCloudSale(input: {
     p_buyer_address: input.buyerAddress,
     p_buyer_phone: input.buyerPhone,
     p_add_less: input.addLess,
+    p_discount: input.discount,
     p_items: input.items.map((item) => ({ product_id: item.productId, quantity: item.quantity, gst: item.gst })),
   });
   throwIfError(error);

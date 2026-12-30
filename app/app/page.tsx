@@ -45,12 +45,14 @@ type BillItem = Product & { quantity: number };
 type BuyerType = 'walk-in' | 'registered';
 type Sale = { id: string; date: string; customer: string; total: number; items: number };
 
-function nextInvoiceNumber(sales: Sale[]) {
+function nextInvoiceNumber(sales: Sale[], buyerType: BuyerType) {
   const highest = sales.reduce((max, sale) => {
-    const match = sale.id.match(/^(?:SSMS|INV)-(\d+)$/);
+    const match = sale.id.match(/^(?:SSMS|INV)-(\d+)/);
     return match ? Math.max(max, Number(match[1])) : max;
   }, 1000);
-  return `SSMS-${highest + 1}`;
+  const now = new Date();
+  const monthYear = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getFullYear()).slice(-2)}`;
+  return `SSMS-${highest + 1}${buyerType === 'walk-in' ? 'C' : 'R'}${monthYear}`;
 }
 
 const sampleProducts: Product[] = [
@@ -139,6 +141,7 @@ export default function PharmacyApp() {
   const [walkInAddress, setWalkInAddress] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
   const [addLess, setAddLess] = useState(0);
+  const [discount, setDiscount] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<'sign-in' | 'sign-up'>('sign-in');
@@ -225,17 +228,32 @@ export default function PharmacyApp() {
 
   const billedUnitPrice = (item: BillItem) => buyerType === 'walk-in' ? item.mrp : item.rate;
   const subtotal = billItems.reduce((sum, item) => sum + billedUnitPrice(item) * item.quantity, 0);
-  const gst = billItems.reduce((sum, item) => sum + Math.round(billedUnitPrice(item) * item.quantity * item.gst) / 100, 0);
-  const beforeRoundOff = subtotal + gst + addLess;
-  const roundOff = Math.round(beforeRoundOff) - beforeRoundOff;
+  const effectiveDiscount = Math.min(Math.max(Math.round(discount * 100) / 100, 0), subtotal);
+  const lineDiscounts = new Map<number, number>();
+  let discountRemaining = effectiveDiscount;
+  billItems.forEach((item, index) => {
+    const lineBase = billedUnitPrice(item) * item.quantity;
+    const allocated = index === billItems.length - 1
+      ? discountRemaining
+      : Math.min(discountRemaining, subtotal > 0 ? Math.round(effectiveDiscount * lineBase / subtotal * 100) / 100 : 0);
+    lineDiscounts.set(item.id, allocated);
+    discountRemaining = Math.max(0, Math.round((discountRemaining - allocated) * 100) / 100);
+  });
+  const lineDiscount = (item: BillItem) => lineDiscounts.get(item.id) ?? 0;
+  const lineTax = (item: BillItem) => buyerType === 'walk-in' ? 0 : Math.round((billedUnitPrice(item) * item.quantity - lineDiscount(item)) * item.gst) / 100;
+  const gst = billItems.reduce((sum, item) => sum + lineTax(item), 0);
+  const effectiveAddLess = buyerType === 'walk-in' ? 0 : addLess;
+  const beforeRoundOff = subtotal - effectiveDiscount + gst + effectiveAddLess;
+  const roundOff = buyerType === 'walk-in' ? 0 : Math.round(beforeRoundOff) - beforeRoundOff;
   const total = beforeRoundOff + roundOff;
-  const displayedInvoiceNo = completedInvoiceNo ?? (hasAmplifyBackend ? 'Assigned on save' : nextInvoiceNumber(sales));
+  const displayedInvoiceNo = completedInvoiceNo ?? (hasAmplifyBackend ? 'Assigned on save' : nextInvoiceNumber(sales, buyerType));
   const gstBreakdown = [5, 12, 18, 28].map((rate) => {
     const slabItems = billItems.filter((item) => item.gst === rate);
     const taxable = slabItems.reduce((sum, item) => sum + billedUnitPrice(item) * item.quantity, 0);
-    const tax = slabItems.reduce((sum, item) => sum + Math.round(billedUnitPrice(item) * item.quantity * item.gst) / 100, 0);
+    const slabDiscount = slabItems.reduce((sum, item) => sum + lineDiscount(item), 0);
+    const tax = slabItems.reduce((sum, item) => sum + lineTax(item), 0);
     const quantity = slabItems.reduce((sum, item) => sum + item.quantity, 0);
-    return { rate, taxable, quantity, discount: 0, halfTax: tax / 2, tax };
+    return { rate, taxable, quantity, discount: slabDiscount, halfTax: tax / 2, tax };
   });
   const lowStock = products.filter((p) => p.stock <= 50).length;
 
@@ -307,7 +325,7 @@ export default function PharmacyApp() {
         setInvoiceSearchResults([...sales]
           .filter((sale) => !needle || `${sale.id} ${sale.customer}`.toLowerCase().includes(needle))
           .sort((a, b) => b.date.localeCompare(a.date))
-          .map((sale) => ({ id: sale.id, date: sale.date, buyerType: 'walk-in', customer: sale.customer, businessName: '', buyerGstin: '', buyerLicense: '', buyerAddress: '', buyerPhone: '', subtotal: sale.total, gst: 0, total: sale.total, addLess: 0, roundOff: 0, itemCount: sale.items, items: [] })));
+          .map((sale) => ({ id: sale.id, date: sale.date, buyerType: 'walk-in', customer: sale.customer, businessName: '', buyerGstin: '', buyerLicense: '', buyerAddress: '', buyerPhone: '', subtotal: sale.total, discount: 0, gst: 0, total: sale.total, addLess: 0, roundOff: 0, itemCount: sale.items, items: [] })));
       }
     } catch (error) {
       setInvoiceSearchError(error instanceof Error ? error.message : 'Could not search invoices.');
@@ -372,7 +390,8 @@ export default function PharmacyApp() {
           buyerLicenseNo: buyerType === 'registered' ? buyerLicenseNo : '',
           buyerAddress: buyerType === 'registered' ? buyerAddress : walkInAddress,
           buyerPhone: buyerType === 'registered' ? buyerPhone : walkInPhone,
-          addLess,
+          addLess: effectiveAddLess,
+          discount: effectiveDiscount,
           subtotal,
           gst,
           items: billItems.map((item) => ({ productId: item.id, quantity: item.quantity, gst: item.gst })),
@@ -384,7 +403,7 @@ export default function PharmacyApp() {
           return sold ? { ...product, stock: Math.max(0, product.stock - sold.quantity) } : product;
         }));
       } else {
-        const id = nextInvoiceNumber(sales);
+        const id = nextInvoiceNumber(sales, buyerType);
         setCompletedInvoiceNo(id);
         setSales((current) => [{ id, date: new Date().toISOString().slice(0, 10), customer: saleCustomer, total, items: billItems.length }, ...current]);
         setProducts((current) => current.map((product) => {
@@ -557,8 +576,8 @@ export default function PharmacyApp() {
                         <section><strong>{invoice.buyerType === 'registered' ? invoice.businessName || invoice.customer : invoice.customer || 'Walk-in Customer'}</strong>{invoice.buyerType === 'registered' && invoice.businessName && invoice.customer && <span>Contact: {invoice.customer}</span>}<span>{invoice.buyerAddress || 'Address not recorded'}</span>{invoice.buyerPhone && <span>Phone: {invoice.buyerPhone}</span>}{invoice.buyerType === 'registered' && <><span>GST No.: {invoice.buyerGstin || '—'}</span><span>License No.: {invoice.buyerLicense || '—'}</span></>}</section>
                       </div>
                       <p className="invoice-search-date"><strong>Invoice No.:</strong> {invoice.id} <strong>Date:</strong> {invoice.date}</p>
-                      <div className="invoice-search-lines-wrap"><table className="invoice-search-lines"><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={`${invoice.id}-${index}`}><td>{item.name}</td><td>{item.batch}</td><td>{item.expiry}</td><td>{item.quantity}</td><td>{currency(item.rate)}</td><td>{item.gst}%</td><td>{currency(item.total)}</td></tr>)}</tbody></table>{invoice.items.length === 0 && <p className="invoice-search-empty">No item detail is available for this invoice.</p>}</div>
-                      <div className="invoice-search-totals"><span>Subtotal <strong>{currency(invoice.subtotal)}</strong></span><span>SGST <strong>{currency(invoice.gst / 2)}</strong></span><span>CGST <strong>{currency(invoice.gst / 2)}</strong></span><span>Add / Less <strong>{currency(invoice.addLess)}</strong></span><span>Round Off <strong>{currency(invoice.roundOff)}</strong></span><span className="invoice-search-grand-total">Grand Total <strong>{currency(invoice.total)}</strong></span></div>
+                      <div className="invoice-search-lines-wrap"><table className="invoice-search-lines"><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>MRP</th>{invoice.buyerType === 'registered' && <th>Rate</th>}<th>Disc.</th>{invoice.buyerType === 'registered' && <th>GST</th>}<th>Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={`${invoice.id}-${index}`}><td>{item.name}</td><td>{item.batch}</td><td>{item.expiry}</td><td>{item.quantity}</td><td>{currency(item.mrp)}</td>{invoice.buyerType === 'registered' && <td>{currency(item.rate)}</td>}<td>{currency(item.discount)}</td>{invoice.buyerType === 'registered' && <td>{item.gst}%</td>}<td>{currency(item.total)}</td></tr>)}</tbody></table>{invoice.items.length === 0 && <p className="invoice-search-empty">No item detail is available for this invoice.</p>}</div>
+                      <div className="invoice-search-totals"><span>Subtotal <strong>{currency(invoice.subtotal)}</strong></span><span>Discount <strong>{currency(invoice.discount)}</strong></span>{invoice.buyerType === 'registered' && <><span>SGST <strong>{currency(invoice.gst / 2)}</strong></span><span>CGST <strong>{currency(invoice.gst / 2)}</strong></span><span>Add / Less <strong>{currency(invoice.addLess)}</strong></span><span>Round Off <strong>{currency(invoice.roundOff)}</strong></span></>}<span className="invoice-search-grand-total">Grand Total <strong>{currency(invoice.total)}</strong></span></div>
                       <div className="invoice-search-footer"><strong>Rs. {numberToWords(invoice.total).replace(/ Rupees Only$/, ' only')}</strong><span>{settings.terms}</span><span>{[settings.bank_name, settings.bank_account ? `A/C NO. ${settings.bank_account}` : '', settings.bank_ifsc ? `IFSC CODE: ${settings.bank_ifsc}` : ''].filter(Boolean).join(' · ')}</span></div>
                     </div>}
                   </article>;
@@ -582,8 +601,11 @@ export default function PharmacyApp() {
               </div>
               <div className="card bill-lines">
                 <h2>Bill Items</h2>
-                <label className="add-less-control">ADD/LESS amount<input type="number" step="0.01" value={addLess} onChange={(e) => setAddLess(Number(e.target.value) || 0)} /></label>
-                {billItems.length === 0 ? <div className="empty-state"><ShoppingCart /><p>Add items to begin a bill</p></div> : billItems.map((item) => <div className="bill-line" key={item.id}><div><strong>{item.name}</strong><small>{item.batch}</small><label className="bill-gst-control">GST Rate<select value={item.gst} onChange={(e) => setBillItems((current) => current.map((line) => line.id === item.id ? { ...line, gst: Number(e.target.value) } : line))}><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></label></div><div className="qty"><button onClick={() => decrementBillItem(item.id)} aria-label={`Remove one ${item.name} from bill`}>−</button><span>{item.quantity}</span><button onClick={() => setBillItems((c) => c.map((x) => x.id === item.id ? { ...x, quantity: x.quantity + 1 } : x))}>+</button></div><strong>{currency(billedUnitPrice(item) * item.quantity)}</strong></div>)}
+                <div className="billing-adjustments">
+                  <label>Discount amount<input type="number" inputMode="decimal" min="0" max={subtotal} step="0.01" value={effectiveDiscount} onChange={(event) => setDiscount(Math.min(Math.max(Number(event.target.value) || 0, 0), subtotal))} /></label>
+                  {buyerType === 'registered' && <label>Add / Less amount<input type="number" inputMode="decimal" step="0.01" value={addLess} onChange={(event) => setAddLess(Number(event.target.value) || 0)} /></label>}
+                </div>
+                {billItems.length === 0 ? <div className="empty-state"><ShoppingCart /><p>Add items to begin a bill</p></div> : billItems.map((item) => <div className="bill-line" key={item.id}><div><strong>{item.name}</strong><small>{item.batch}</small>{buyerType === 'registered' && <label className="bill-gst-control">GST Rate<select value={item.gst} onChange={(e) => setBillItems((current) => current.map((line) => line.id === item.id ? { ...line, gst: Number(e.target.value) } : line))}><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></label>}</div><div className="qty"><button onClick={() => decrementBillItem(item.id)} aria-label={`Remove one ${item.name} from bill`}>−</button><span>{item.quantity}</span><button onClick={() => setBillItems((c) => c.map((x) => x.id === item.id ? { ...x, quantity: x.quantity + 1 } : x))}>+</button></div><strong>{currency(billedUnitPrice(item) * item.quantity - lineDiscount(item) + lineTax(item))}</strong></div>)}
               </div>
             </div>
 
@@ -633,17 +655,18 @@ export default function PharmacyApp() {
                       <th>Exp.</th>
                       <th>Qty</th>
                       <th>MRP</th>
-                      <th>Rate</th>
+                      {buyerType === 'registered' && <th>Rate</th>}
                       <th>Dis.</th>
-                      <th>GST</th>
-                      <th>Net Rate</th>
+                      {buyerType === 'registered' && <><th>GST</th><th>Net Rate</th></>}
                       <th>Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {billItems.map((item, index) => {
                       const unitPrice = billedUnitPrice(item);
-                      const amount = unitPrice * item.quantity;
+                      const discountAmount = lineDiscount(item);
+                      const amount = unitPrice * item.quantity - discountAmount + lineTax(item);
+                      const netRate = item.quantity ? (unitPrice * item.quantity - discountAmount) / item.quantity : unitPrice;
                       return (
                         <tr key={item.id}>
                           <td>{index + 1}</td>
@@ -653,10 +676,9 @@ export default function PharmacyApp() {
                           <td>{item.expiry}</td>
                           <td>{item.quantity}</td>
                           <td>{item.mrp.toFixed(2)}</td>
-                          <td>{unitPrice.toFixed(2)}</td>
-                          <td>0.00</td>
-                          <td>{item.gst}%</td>
-                          <td>{unitPrice.toFixed(2)}</td>
+                          {buyerType === 'registered' && <td>{item.rate.toFixed(2)}</td>}
+                          <td>{discountAmount.toFixed(2)}</td>
+                          {buyerType === 'registered' && <><td>{item.gst}%</td><td>{netRate.toFixed(2)}</td></>}
                           <td>{amount.toFixed(2)}</td>
                         </tr>
                       );
@@ -665,29 +687,27 @@ export default function PharmacyApp() {
                 </table>
                 </div>
 
-                <div className="invoice-summary-layout">
-                  <table className="gst-slab-summary">
+                <div className={`invoice-summary-layout ${buyerType === 'walk-in' ? 'walk-in-invoice-summary' : ''}`}>
+                  {buyerType === 'registered' && <table className="gst-slab-summary">
                     <thead><tr><th>CLASS</th><th>TXBLE</th><th>QTY.</th><th>DISC.</th><th>SGST</th><th>CGST</th><th>TOTAL GST</th></tr></thead>
                     <tbody>{gstBreakdown.map((row) => <tr key={row.rate}><td>GST {row.rate}.00</td><td>{row.taxable.toFixed(2)}</td><td>{row.quantity.toFixed(2)}</td><td>{row.discount.toFixed(2)}</td><td>{row.halfTax.toFixed(2)}</td><td>{row.halfTax.toFixed(2)}</td><td>{row.tax.toFixed(2)}</td></tr>)}</tbody>
-                    <tfoot><tr><th>TOTAL</th><th>{subtotal.toFixed(2)}</th><th>{billItems.reduce((sum, item) => sum + item.quantity, 0).toFixed(2)}</th><th>0.00</th><th>{(gst / 2).toFixed(2)}</th><th>{(gst / 2).toFixed(2)}</th><th>{gst.toFixed(2)}</th></tr></tfoot>
-                  </table>
+                    <tfoot><tr><th>TOTAL</th><th>{subtotal.toFixed(2)}</th><th>{billItems.reduce((sum, item) => sum + item.quantity, 0).toFixed(2)}</th><th>{effectiveDiscount.toFixed(2)}</th><th>{(gst / 2).toFixed(2)}</th><th>{(gst / 2).toFixed(2)}</th><th>{gst.toFixed(2)}</th></tr></tfoot>
+                  </table>}
                   <table className="invoice-total-list"><tbody>
                     <tr><th>SUB TOTAL</th><td>{currency(subtotal)}</td></tr>
-                    <tr><th>SGST PAYBLE</th><td>{currency(gst / 2)}</td></tr>
-                    <tr><th>CGST PAYBLE</th><td>{currency(gst / 2)}</td></tr>
-                    <tr><th>ADD/LESS</th><td>{currency(addLess)}</td></tr>
-                    <tr><th>ROUND OFF</th><td>{currency(roundOff)}</td></tr>
+                    <tr><th>DISCOUNT</th><td>{currency(effectiveDiscount)}</td></tr>
+                    {buyerType === 'registered' && <><tr><th>SGST PAYBLE</th><td>{currency(gst / 2)}</td></tr><tr><th>CGST PAYBLE</th><td>{currency(gst / 2)}</td></tr></>}
+                    {buyerType === 'registered' && <><tr><th>ADD/LESS</th><td>{currency(effectiveAddLess)}</td></tr><tr><th>ROUND OFF</th><td>{currency(roundOff)}</td></tr></>}
                     <tr className="invoice-grand-total"><th>GRAND TOTAL</th><td>{currency(total)}</td></tr>
                   </tbody></table>
                   <div className="amount-words-total"><strong>Rs. {numberToWords(total).replace(/ Rupees Only$/, ' only')}</strong></div>
                 </div>
 
-                <div className="invoice-total-strip">
+                <div className={`invoice-total-strip ${buyerType === 'walk-in' ? 'walk-in-total-strip' : ''}`}>
                   <div><span>SUB TOTAL</span><strong>{currency(subtotal)}</strong></div>
-                  <div><span>SGST PAYABLE</span><strong>{currency(gst / 2)}</strong></div>
-                  <div><span>CGST PAYABLE</span><strong>{currency(gst / 2)}</strong></div>
-                  <div><span>ADD/LESS</span><strong>{currency(addLess)}</strong></div>
-                  <div><span>ROUND OFF</span><strong>{currency(roundOff)}</strong></div>
+                  <div><span>DISCOUNT</span><strong>{currency(effectiveDiscount)}</strong></div>
+                  {buyerType === 'registered' && <><div><span>SGST PAYABLE</span><strong>{currency(gst / 2)}</strong></div><div><span>CGST PAYABLE</span><strong>{currency(gst / 2)}</strong></div></>}
+                  {buyerType === 'registered' && <><div><span>ADD/LESS</span><strong>{currency(effectiveAddLess)}</strong></div><div><span>ROUND OFF</span><strong>{currency(roundOff)}</strong></div></>}
                   <div className="invoice-grand-total"><span>GRAND TOTAL</span><strong>{currency(total)}</strong></div>
                   <div className="amount-words-total"><strong>Amount in words:</strong> {numberToWords(total)}</div>
                 </div>
