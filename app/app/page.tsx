@@ -223,16 +223,17 @@ export default function PharmacyApp() {
     [products, search]
   );
 
-  const subtotal = billItems.reduce((sum, item) => sum + item.rate * item.quantity, 0);
-  const gst = billItems.reduce((sum, item) => sum + Math.round(item.rate * item.quantity * item.gst) / 100, 0);
+  const billedUnitPrice = (item: BillItem) => buyerType === 'walk-in' ? item.mrp : item.rate;
+  const subtotal = billItems.reduce((sum, item) => sum + billedUnitPrice(item) * item.quantity, 0);
+  const gst = billItems.reduce((sum, item) => sum + Math.round(billedUnitPrice(item) * item.quantity * item.gst) / 100, 0);
   const beforeRoundOff = subtotal + gst + addLess;
   const roundOff = Math.round(beforeRoundOff) - beforeRoundOff;
   const total = beforeRoundOff + roundOff;
   const displayedInvoiceNo = completedInvoiceNo ?? (hasAmplifyBackend ? 'Assigned on save' : nextInvoiceNumber(sales));
   const gstBreakdown = [5, 12, 18, 28].map((rate) => {
     const slabItems = billItems.filter((item) => item.gst === rate);
-    const taxable = slabItems.reduce((sum, item) => sum + item.rate * item.quantity, 0);
-    const tax = slabItems.reduce((sum, item) => sum + Math.round(item.rate * item.quantity * item.gst) / 100, 0);
+    const taxable = slabItems.reduce((sum, item) => sum + billedUnitPrice(item) * item.quantity, 0);
+    const tax = slabItems.reduce((sum, item) => sum + Math.round(billedUnitPrice(item) * item.quantity * item.gst) / 100, 0);
     const quantity = slabItems.reduce((sum, item) => sum + item.quantity, 0);
     return { rate, taxable, quantity, discount: 0, halfTax: tax / 2, tax };
   });
@@ -576,13 +577,13 @@ export default function PharmacyApp() {
                 {buyerType === 'registered' ? <div className="buyer-fields"><label>Shop / Business Name<input value={buyerBusiness} onChange={(e) => setBuyerBusiness(e.target.value)} placeholder="Registered shop name" /></label><label>Contact Person<input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Buyer name" /></label><label>Buyer GSTIN<input value={buyerGstin} onChange={(e) => setBuyerGstin(e.target.value)} placeholder="15 character GSTIN" /></label><label>Buyer License No.<input value={buyerLicenseNo} onChange={(e) => setBuyerLicenseNo(e.target.value)} placeholder="Drug license number" /></label><label>Buyer Address<input value={buyerAddress} onChange={(e) => setBuyerAddress(e.target.value)} placeholder="Shop address" /></label><label>Buyer Phone<input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} placeholder="Phone number" /></label></div> : <div className="buyer-fields walk-in-fields"><label>Customer Name<input value={walkInName} onChange={(e) => setWalkInName(e.target.value)} placeholder="Customer name" /></label><label>Customer Address<input value={walkInAddress} onChange={(e) => setWalkInAddress(e.target.value)} placeholder="Address" /></label><label>Customer Phone<input value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} placeholder="Phone number" /></label></div>}
                 <div className="bill-search"><Search size={17} /><input placeholder="Search and add medicines..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
                 <div className="product-picker">
-                  {filteredProducts.slice(0, 5).map((p) => <button key={p.id} onClick={() => addToBill(p)}><span><strong>{p.name}</strong><small>{p.company} · {p.gst}% GST</small></span><b>{currency(p.mrp)}</b></button>)}
+                  {filteredProducts.slice(0, 5).map((p) => <button key={p.id} onClick={() => addToBill(p)}><span><strong>{p.name}</strong><small>{p.company} · {p.gst}% GST</small></span><b>{currency(buyerType === 'walk-in' ? p.mrp : p.rate)}</b></button>)}
                 </div>
               </div>
               <div className="card bill-lines">
                 <h2>Bill Items</h2>
                 <label className="add-less-control">ADD/LESS amount<input type="number" step="0.01" value={addLess} onChange={(e) => setAddLess(Number(e.target.value) || 0)} /></label>
-                {billItems.length === 0 ? <div className="empty-state"><ShoppingCart /><p>Add items to begin a bill</p></div> : billItems.map((item) => <div className="bill-line" key={item.id}><div><strong>{item.name}</strong><small>{item.batch}</small><label className="bill-gst-control">GST Rate<select value={item.gst} onChange={(e) => setBillItems((current) => current.map((line) => line.id === item.id ? { ...line, gst: Number(e.target.value) } : line))}><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></label></div><div className="qty"><button onClick={() => decrementBillItem(item.id)} aria-label={`Remove one ${item.name} from bill`}>−</button><span>{item.quantity}</span><button onClick={() => setBillItems((c) => c.map((x) => x.id === item.id ? { ...x, quantity: x.quantity + 1 } : x))}>+</button></div><strong>{currency(item.rate * item.quantity)}</strong></div>)}
+                {billItems.length === 0 ? <div className="empty-state"><ShoppingCart /><p>Add items to begin a bill</p></div> : billItems.map((item) => <div className="bill-line" key={item.id}><div><strong>{item.name}</strong><small>{item.batch}</small><label className="bill-gst-control">GST Rate<select value={item.gst} onChange={(e) => setBillItems((current) => current.map((line) => line.id === item.id ? { ...line, gst: Number(e.target.value) } : line))}><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></label></div><div className="qty"><button onClick={() => decrementBillItem(item.id)} aria-label={`Remove one ${item.name} from bill`}>−</button><span>{item.quantity}</span><button onClick={() => setBillItems((c) => c.map((x) => x.id === item.id ? { ...x, quantity: x.quantity + 1 } : x))}>+</button></div><strong>{currency(billedUnitPrice(item) * item.quantity)}</strong></div>)}
               </div>
             </div>
 
@@ -641,7 +642,8 @@ export default function PharmacyApp() {
                   </thead>
                   <tbody>
                     {billItems.map((item, index) => {
-                      const amount = item.rate * item.quantity;
+                      const unitPrice = billedUnitPrice(item);
+                      const amount = unitPrice * item.quantity;
                       return (
                         <tr key={item.id}>
                           <td>{index + 1}</td>
@@ -651,10 +653,10 @@ export default function PharmacyApp() {
                           <td>{item.expiry}</td>
                           <td>{item.quantity}</td>
                           <td>{item.mrp.toFixed(2)}</td>
-                          <td>{item.rate.toFixed(2)}</td>
+                          <td>{unitPrice.toFixed(2)}</td>
                           <td>0.00</td>
                           <td>{item.gst}%</td>
-                          <td>{item.rate.toFixed(2)}</td>
+                          <td>{unitPrice.toFixed(2)}</td>
                           <td>{amount.toFixed(2)}</td>
                         </tr>
                       );
